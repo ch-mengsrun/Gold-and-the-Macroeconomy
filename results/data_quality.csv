@@ -1,0 +1,9 @@
+series,frequency,first,last,obs in window,missing in window,min valid days/month
+Gold (WB),monthly,1960-01-01,2026-10-01,250,0,
+Silver (WB),monthly,1960-01-01,2026-10-01,250,0,
+DFII10 (FRED),daily,2003-01-02,2026-11-25,5212,223,18.0
+DTWEXBGS (FRED),daily,2006-01-02,2026-11-20,5222,213,15.0
+T10YIE (FRED),daily,2003-01-02,2026-11-27,5212,223,18.0
+DCOILWTICO (FRED),daily,1986-01-02,2026-11-24,5145,290,8.0
+CPIAUCSL (FRED),monthly,1947-01-01,2026-10-01,249,1,
+FEDFUNDS (FRED),monthly,1954-07-01,2026-10-01,250,0,

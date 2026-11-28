@@ -1,0 +1,307 @@
+---
+title: "Gold and the Macroeconomy: Associations, Forecasts, and Market Regimes"
+subtitle: "INS-605 Data Analysis II, Final Project"
+author:
+  - Mengsrun CHENG
+  - KONG Cheatseylakhemro
+date: "2026-11-28"
+date-format: "D MMMM YYYY"
+abstract: |
+  We study what moves monthly gold returns using 250 months of data (January 2006 to October 2026) merged from two independent providers, the World Bank Pink Sheet and FRED. Within the same month, a Gaussian GLM with HAC inference shows that rising real interest rates and a stronger U.S. dollar are clearly associated with weaker gold returns. Six macro indicators explain about 30% of the variation in monthly returns, and adding silver raises this to 67%, but silver also absorbs much of the dollar effect. Out of sample (130 expanding-window forecasts, 2016–2026), lagged macro information does *not* significantly improve forecasts over the historical mean (Diebold–Mariano $p = 0.58$). The only reliable gain comes from gold's own previous return, which is consistent with the smoothing caused by monthly price averaging. A logistic GLM predicts the direction of next month's return with modest skill (ROC-AUC 0.63, 95% block-bootstrap CI 0.52–0.71). A pre-specified regime test finds that the macro relationships changed after 2022 (Wald $p = 0.006$): gold's sensitivity to real yields fell from $-9.6$ to $-2.4$ percentage points per point. The analysis is historical and non-causal, and it is not investment advice.
+format:
+  pdf:
+    documentclass: article
+    papersize: a4
+    fontsize: 11pt
+    geometry: margin=2.3cm
+    number-sections: true
+    colorlinks: true
+    linkcolor: black
+    urlcolor: blue
+    fig-pos: "H"
+    tbl-cap-location: top
+    include-in-header:
+      text: |
+        \usepackage{float}
+        \usepackage{booktabs}
+        \usepackage[font=small,labelfont=bf]{caption}
+        \setlength{\parskip}{0.45em}
+        \setlength{\parindent}{0pt}
+---
+
+## Members and contributions {.unnumbered}
+
+| Member | Contribution |
+|:-----------------|:---------------------------------------------------------------------|
+| KONG Cheatseylakhemro | Data sourcing and wrangling (parsing, monthly alignment, data-quality checks), association GLM, block bootstrap, PCA. |
+| Mengsrun CHENG | Exploratory data analysis and visualisation, ARIMAX forecasting and Diebold–Mariano evaluation, classification models, regime check. |
+| Both | Research design, interpretation of results, ethics, conclusion and presentation. |
+
+The full, reproducible analysis is in `notebooks/gold_macro_analysis.ipynb`; every number below is read from its saved outputs in `results/`. The analysis was done in Python with pandas (McKinney, 2010), statsmodels (Seabold & Perktold, 2010), scikit-learn (Pedregosa et al., 2011), Matplotlib (Hunter, 2007) and seaborn (Waskom, 2021), and this report was produced with Quarto (Posit Software, 2026).
+
+# Introduction and purpose
+
+Gold rose from about \$550 per ounce in January 2006 to a peak of \$5,020 in February 2026 (World Bank monthly average). The textbook view links gold to inflation, real interest rates (the opportunity cost of holding a non-yielding asset) and the U.S. dollar (Erb & Harvey, 2013; Baur & Lucey, 2010). Yet since 2022 gold has risen sharply *while* real yields climbed from $-0.99\%$ (December 2021) to $2.78\%$ (October 2026), against that view. This motivates three questions:
+
+1. **Association.** Which macroeconomic and related-metal indicators move with monthly gold returns?
+2. **Forecasting.** Do lagged values of these indicators improve one-month-ahead forecasts of gold returns over simple baselines, or of their direction over a majority-class rule?
+3. **Regimes.** Did these relationships change after 2022?
+
+**Scope.** Gold is the only outcome. The data are *multi-source*: monthly commodity prices from the World Bank and daily and monthly macro-financial series from FRED, which differ in frequency, format, units, start dates and publication timing. The study is retrospective and associational, so no causal claims are made, and nothing here is a trading recommendation.
+
+# Data
+
+| Variable | Source (series) | Frequency | Transformation | Forecast lag |
+|:--------------------|:-------------------------|:---------------|:-------------------------|:---------------|
+| Gold return (outcome) | World Bank Pink Sheet | Monthly avg | $100\,\Delta\log$ | 1 (as feature) |
+| Silver return | World Bank Pink Sheet | Monthly avg | $100\,\Delta\log$ | 1 |
+| $\Delta$ CPI inflation | FRED `CPIAUCSL` (BLS) | Monthly | $\Delta$ YoY inflation, pp | 2 (release lag) |
+| $\Delta$ 10y breakeven | FRED `T10YIE` | Daily → mean | $\Delta$, pp | 1 |
+| $\Delta$ 10y real yield | FRED `DFII10` | Daily → mean | $\Delta$, pp | 1 |
+| USD index return | FRED `DTWEXBGS` | Daily → mean | $100\,\Delta\log$ | 1 |
+| WTI oil return | FRED `DCOILWTICO` (EIA) | Daily → mean | $100\,\Delta\log$ of mean | 1 |
+| $\Delta$ Fed funds | FRED `FEDFUNDS` | Monthly | $\Delta$, pp | 1 |
+
+: Data sources and the feature availability calendar used to build forecasting features. Sources: World Bank (2026); U.S. Bureau of Labor Statistics (2026); Board of Governors of the Federal Reserve System (2026); Federal Reserve Bank of St. Louis (2026); U.S. Energy Information Administration (2026). {#tbl-sources}
+
+The outcome is the monthly nominal gold log return, $r_t = 100\log(P_t/P_{t-1})$. Using the nominal return means CPI does not appear on both sides of the regression. Inflation enters as the *change* in year-over-year inflation rather than its level, because a slow-moving level cannot explain a noisy monthly return. Expected inflation enters through the 10-year breakeven rate. The Pink Sheet file was updated on 3 November 2026, and all data were retrieved on 28 November 2026. The common window is January 2006 (the start of the broad dollar index) to October 2026, which is 250 months.
+
+# Advanced wrangling and preprocessing
+
+The pipeline is fully scripted. Raw files are never edited, and every step from raw files to the final table can be reproduced in under a minute.
+
+**Parsing and validation.** The Pink Sheet is an Excel workbook with multi-row headers, notes rows and dates in `YYYYMmm` form. It is parsed in code and columns are located by name, not position. Automated checks confirm, for every series, that dates are in order, that no date is duplicated and that all prices are positive.
+
+**Frequency alignment.** Daily FRED series are averaged to calendar months, which matches the Pink Sheet's monthly-average prices. A month requires at least 8 valid trading days. Missing days (holidays) are recorded rather than filled.
+
+**Cross-source validation of sparse months.** FRED's WTI series has source gaps in April–July 2011 and January 2015, with as few as 8 valid days in May 2011. We validated these months against the World Bank's independent monthly WTI average: the two sources correlate at 0.9997 and differ by at most 1.3% in the sparse months (@tbl-wti). The sparse months were therefore kept.
+
+| Month | FRED mean (\$) | World Bank (\$) | Valid days | Difference |
+|:--------|------:|------:|------:|------:|
+| 2011-04 | 109.37 | 110.00 | 13 | $-0.58\%$ |
+| 2011-05 | 102.57 | 101.30 | 8 | $+1.26\%$ |
+| 2011-06 | 96.72 | 96.30 | 9 | $+0.43\%$ |
+| 2011-07 | 97.31 | 97.30 | 14 | $+0.01\%$ |
+| 2015-01 | 47.92 | 47.30 | 14 | $+1.30\%$ |
+
+: Sparse WTI months: FRED monthly mean of available days vs. World Bank monthly average. {#tbl-wti}
+
+**Negative oil price.** WTI settled at $-\$36.98$ on 20 April 2020, where a logarithm is undefined. Oil returns are therefore computed from the monthly *mean* price, which stayed positive.
+
+**Missing values.** *Policy: a missing month stays missing.* Interpolating prices would create artificial returns. The U.S. Bureau of Labor Statistics did not publish CPI for October 2025 because of the federal government shutdown. That single gap removes the inflation change for October and November 2025 and October 2026, since each needs October 2025 for its year-over-year calculation. The association models use the 246 complete months (@fig-missing).
+
+![Coverage of model variables. The only gaps come from the unpublished October 2025 CPI and the first-difference at the start of the sample.](../figures/fig01_missingness.png){#fig-missing width=100%}
+
+**Real-time information and the CPI release lag.** CPI is released about two weeks after its reference month. In the forecasting models, inflation therefore enters with a two-month lag, and all market variables enter with a one-month lag. Where the missing October 2025 CPI leaves a gap, the forecaster uses the *latest value it would actually have had*. This carries information forward; it does not impute a price.
+
+**Outliers.** Months were flagged with a robust $z$-score (median and MAD) above 3.5. The Fed funds change was excluded because it moves in policy steps, so its MAD is near zero and the score is not meaningful. Flags cluster in known episodes: the 2008 crisis (oil $-31\%$ to $-33\%$ a month, breakevens collapsing), March–May 2020 (oil $-55\%$ then $+55\%$) and the 2022 real-yield surge. No gold return passes the threshold. The five largest gold moves (June 2006 $-12.4\%$, August 2008 $-11.4\%$, August 2011 $+11.2\%$, January 2008 $+10.3\%$, October 2025 $+10.1\%$) all coincide with documented market events. **All flagged months were kept**, and a winsorized refit (Section 6.1, "Sensitivity to extreme months") checks their influence.
+
+**Stationarity.** ADF and KPSS tests show that log gold, the real-yield level and the log dollar index are non-stationary, while every transformed series used in the models is stationary (ADF $p \le 0.003$, KPSS $p \ge 0.10$). This justifies modelling returns and changes rather than levels.
+
+**Leakage control.** Standardisation, PCA and model fitting are refitted *inside* each expanding training window, and test months are never used to choose a model.
+
+# Exploratory data analysis and visualisation
+
+![Nominal and inflation-adjusted gold price. In real terms, the September 2011 peak was not surpassed until August 2024.](../figures/fig02_gold_price.png){#fig-price width=100%}
+
+![Monthly gold log returns with 12-month rolling volatility. Volatility was highest in 2008–2009 and rose again in 2025–2026.](../figures/fig03_gold_returns.png){#fig-returns width=100%}
+
+Monthly returns average $0.83\%$ with a standard deviation of $3.93\%$, and 54% of months are positive. The distribution is close to normal (skewness $0.04$, excess kurtosis $0.25$, Jarque–Bera $p = 0.70$; @fig-dist). Mean returns were higher after 2022 ($1.43\%$ vs. $0.65\%$ per month) with similar volatility. The first-order autocorrelation is $0.19$ (Ljung–Box at lag 12: $p = 0.049$; @fig-acf). Averaging a random walk over each month creates first-order autocorrelation of about $0.25$ in its changes (Working, 1960), so this is likely an artefact of monthly averaging rather than exploitable predictability.
+
+![Distribution of monthly gold returns, overall and by period.](../figures/fig04_return_distribution.png){#fig-dist width=100%}
+
+![ACF and PACF of gold returns. Only lag 1 stands out clearly.](../figures/fig05_acf_pacf.png){#fig-acf width=92%}
+
+![36-month rolling correlations with gold returns. The negative link with real yields weakens from $-0.77$ (December 2021) to $-0.28$ (October 2026).](../figures/fig06_rolling_correlation.png){#fig-roll width=100%}
+
+![Gold returns against each same-month predictor, with OLS fit and 95% band.](../figures/fig07_scatter.png){#fig-scatter width=100%}
+
+![Pearson and Spearman correlations. Gold correlates most with silver ($r = 0.77$), then negatively with the dollar and real yields.](../figures/fig08_correlation_heatmap.png){#fig-corr width=100%}
+
+Predictor collinearity is low: all variance inflation factors are below 1.9 (maximum 1.82 for breakevens and oil).
+
+# Model development and resampling
+
+## Association: Gaussian GLM with identity link
+
+$$
+r_t = \beta_0 + \beta_1\,\Delta\pi_t + \beta_2\,\Delta BE_t + \beta_3\,\Delta RY_t + \beta_4\,USD_t + \beta_5\,OIL_t + \beta_6\,\Delta FF_t \;[+\,\beta_7\,SILVER_t] + \varepsilon_t
+$$
+
+A Gaussian GLM with identity link gives the same estimates as OLS, and we confirmed this numerically. Model M1 uses the six macro predictors. M2 adds the same-month silver return, which largely measures a common precious-metals factor, so it is reported separately to show how much it absorbs. Inference uses **HAC (Newey–West)** standard errors with 4 lags (Newey & West, 1987), because residuals are autocorrelated at longer lags. As a second check, a **moving-block bootstrap** (block length 6, 2,000 resamples; Künsch, 1989) keeps the time dependence and does not rely on normality.
+
+## Forecasting: ARIMAX vs. baselines
+
+The target is $r_t$, forecast from market variables at $t-1$ and inflation at $t-2$. There are 130 **expanding-window** one-step forecasts (January 2016 to October 2026), following time-series cross-validation practice (Hyndman & Athanasopoulos, 2021). Each month every model is refitted on earlier data only; no random split is used. ARMA orders were selected by AIC over $p, q \in \{0,1,2\}$ on the initial training window only, which chose $(0,0,0)$ for both ARIMA and ARIMAX. ARIMA therefore reduces to the historical mean, and ARIMAX to a regression on lagged predictors. Baselines are a zero forecast, the historical mean and an AR(1) on gold's own lag. Forecasts are compared by MAE and RMSE, by the **Diebold–Mariano** test with the Harvey–Leybourne–Newbold small-sample correction (Diebold & Mariano, 1995; Harvey et al., 1997), and by a block-bootstrap CI on the difference in MSE.
+
+## Classification: direction of next month's return
+
+The label is $\mathbb{1}[r_t > 0]$, built from the same lagged, available-in-real-time features plus the lagged gold return. The models are a majority-class baseline, **logistic regression** (a GLM with logit link), logistic regression on two principal components, and a **decision tree** (depth 2, at least 20 observations per leaf). Hyperparameters were fixed in advance because tuning on a sample this small invites overfitting. Evaluation uses the same 130-month expanding window.
+
+## Dimensionality reduction: PCA
+
+PCA on the seven standardised same-month predictors summarises their shared variation. It is used descriptively and as an alternative two-dimensional feature set inside the classification pipeline. t-SNE was not used, because with seven variables and 246 points a non-linear embedding would add no information and its clusters are easy to over-interpret.
+
+## Pre-specified regime check
+
+The break date of January 2022 was fixed *before* estimation, motivated by the decoupling of gold and real yields. M1 is estimated separately for 2006–2021 ($n = 191$) and 2022–2026 ($n = 55$), and a joint HAC Wald test checks the interaction terms. With only 55 post-break months the check is exploratory, and no other break dates were searched.
+
+# Results and evaluation
+
+## Association
+
+| Predictor | M1 coef. | M1 HAC 95% CI | M2 coef. | M2 HAC 95% CI | M1 bootstrap CI |
+|:---------------------|-------:|:----------------|-------:|:----------------|:----------------|
+| $\Delta$ CPI inflation (pp) | 0.82 | [$-0.10$, 1.74] | 1.10 | [0.26, 1.93] | [$-0.25$, 1.72] |
+| $\Delta$ 10y breakeven (pp) | 2.80 | [$-1.86$, 7.47] | $-3.89$ | [$-7.07$, $-0.70$] | [$-2.17$, 7.29] |
+| $\Delta$ 10y real yield (pp) | **$-7.13$** | [$-10.47$, $-3.79$] | **$-4.29$** | [$-6.55$, $-2.04$] | [$-10.96$, $-4.18$] |
+| USD index return (%) | **$-0.86$** | [$-1.37$, $-0.34$] | $-0.25$ | [$-0.61$, 0.11] | [$-1.34$, $-0.33$] |
+| WTI oil return (%) | $-0.044$ | [$-0.082$, $-0.007$] | $-0.049$ | [$-0.079$, $-0.019$] | [$-0.090$, $-0.006$] |
+| $\Delta$ Fed funds (pp) | $-1.74$ | [$-4.43$, 0.96] | $-0.82$ | [$-2.28$, 0.64] | [$-5.35$, 1.16] |
+| Silver return (%) | | | **0.37** | [0.29, 0.46] | |
+| Adjusted $R^2$ | 0.30 | | 0.67 | | |
+
+: Association models for monthly gold returns (%), February 2006 to October 2026, $n = 246$. M1: macro only; M2: macro + silver. HAC 95% CIs; moving-block bootstrap 95% CIs for M1 in the last column. {#tbl-assoc}
+
+![Standardised effects (change in gold return for a one-standard-deviation move in each predictor).](../figures/fig09_association_coefficients.png){#fig-assoc width=100%}
+
+**Interpretation.**
+
+- **Real yields are the strongest macro link.** A 1-pp rise in the 10-year real yield within a month is associated with a 7.1-pp lower gold return (one SD: $-1.3$ pp). This is the largest and most precise effect in M1, and both HAC and bootstrap intervals exclude zero.
+- **A stronger dollar goes with weaker gold.** A 1% rise in the broad dollar is associated with a 0.86-pp lower gold return.
+- **Inflation surprises lean positive but are imprecise in M1** ($p = 0.08$). Breakevens and the Fed funds rate add little once real yields are controlled for.
+- **Silver absorbs the macro story.** Adding silver doubles the explained variance (adjusted $R^2$ from 0.30 to 0.67), but the dollar effect shrinks by about 70% and becomes insignificant, and the breakeven coefficient changes sign. Silver is a fellow precious metal that responds to the same dollar and inflation shocks, so M2 describes co-movement within precious metals, not separate macro drivers. M1 is our main model.
+- The negative oil coefficient is small and conditional on the dollar and breakevens, which move with oil. It should not be read in isolation.
+
+**Diagnostics (M1).** There is no evidence of heteroskedasticity (Breusch–Pagan $p = 0.34$). Residuals show autocorrelation at 12 lags (Ljung–Box $p = 0.027$) and are non-normal (Jarque–Bera $p = 0.003$), which is exactly why we report HAC errors and a bootstrap. The bootstrap and HAC intervals agree closely (@tbl-assoc).
+
+![Residual diagnostics for M1.](../figures/fig10_residual_diagnostics.png){#fig-resid width=100%}
+
+### Sensitivity to extreme months {.unnumbered}
+
+After winsorizing all model variables at the 1st and 99th percentiles, the key results hold: the real-yield coefficient is $-8.01$ ($p < 0.001$), the dollar $-0.93$ ($p < 0.001$) and oil $-0.054$ ($p = 0.03$). Only the weak inflation-change effect fades ($0.63$, $p = 0.23$). The main conclusions are not driven by crisis months.
+
+## Forecasting
+
+| Model | MAE | RMSE | RMSE vs. zero | DM vs. mean | $p$ |
+|:-------------------------------|------:|------:|------:|------:|------:|
+| Zero forecast | 2.815 | 3.645 | — | 2.06 | 0.042 |
+| Historical mean | 2.786 | 3.521 | $-3.4\%$ | — | — |
+| ARIMA, AIC-selected (0,0,0) | 2.786 | 3.521 | $-3.4\%$ | 0.13 | 0.895 |
+| **ARIMAX (lagged macro + silver)** | 2.802 | 3.474 | $-4.7\%$ | $-0.56$ | 0.580 |
+| AR(1) on gold's own lag | **2.710** | **3.400** | **$-6.7\%$** | $-2.44$ | 0.016 |
+
+: Out-of-sample one-month-ahead forecasts, January 2016 to October 2026 (130 months). DM: Diebold–Mariano statistic vs. the historical mean (negative = better than the mean). {#tbl-fc}
+
+![Top: actual returns and forecasts. Bottom: cumulative squared-error gain over the historical mean. ARIMAX trails the mean for most of the sample and catches up only in early 2026.](../figures/fig11_forecasts.png){#fig-fc width=100%}
+
+**Lagged macro information does not reliably improve forecasts.** ARIMAX's RMSE is 1.3% below the historical mean, but the difference is not significant (DM $p = 0.58$). Its MSE difference vs. the mean is $-0.33$, with a block-bootstrap 95% CI of $[-1.90, 0.75]$ that includes zero. @fig-fc shows that ARIMAX lost to the mean for most of 2016–2025 and that its small overall edge comes almost entirely from early 2026. The only significant improvement comes from the **AR(1)** on gold's own lag ($-6.7\%$ RMSE vs. zero, DM $p = 0.016$), which is consistent with the averaging-induced autocorrelation noted in Section 4. Because the Pink Sheet reports monthly *average* prices, this gain applies to forecasting the average price, not a price an investor could trade on.
+
+## Classification
+
+| Model | Accuracy | Balanced acc. | ROC-AUC | Precision (up) | Recall (up) |
+|:---------------------------|------:|------:|------:|------:|------:|
+| Majority class | 0.554 | 0.500 | 0.500 | 0.554 | 1.000 |
+| **Logistic regression** | **0.600** | **0.597** | 0.626 | **0.643** | 0.625 |
+| Logistic on PCA(2) | 0.592 | 0.590 | **0.638** | 0.638 | 0.611 |
+| Decision tree (depth 2) | 0.562 | 0.535 | 0.563 | 0.577 | 0.778 |
+
+: Out-of-sample direction classification (130 months; 55.4% of months were up). {#tbl-clf}
+
+![Out-of-sample ROC curves.](../figures/fig12_roc.png){#fig-roc width=50%}
+
+Logistic regression beats the majority-class baseline on balanced accuracy (0.60 vs. 0.50), and its ROC-AUC of 0.63 has a block-bootstrap 95% CI of $[0.52, 0.71]$, just above 0.5. This is modest but real skill. Compressing the features to two principal components loses nothing (AUC 0.64), and the more flexible tree does worse (0.56), as expected on a small, noisy dataset. Part of this skill probably comes from the lagged gold return and therefore from the same averaging effect, so it should not be read as a trading signal.
+
+## PCA
+
+![PCA of the seven standardised predictors: scree plot and biplot, coloured by period.](../figures/fig13_pca.png){#fig-pca width=100%}
+
+The first two components explain 39% and 20% of predictor variance (59% together; three components reach 71%). **PC1** contrasts breakevens (loading 0.48), oil (0.44), silver (0.39) and inflation (0.36) with the dollar ($-0.45$), so it reads as a "reflation vs. strong-dollar" axis. **PC2** is dominated by the real yield (0.66) and the Fed funds rate (0.37), a "monetary tightening" axis. The post-2022 months overlap the earlier cloud rather than forming a separate cluster. This is consistent with the regime change being a change in how gold *responds* to the predictors, not in the predictors themselves. As planned, PCA proximity is not treated as evidence that regimes exist.
+
+## Regime check
+
+![M1 coefficients estimated separately for 2006–2021 and 2022–2026.](../figures/fig14_regime.png){#fig-regime width=80%}
+
+The joint Wald test rejects equal coefficients across the two periods (statistic 18.3, $p = 0.006$). The sensitivity to real yields fell from $-9.59$ ($p < 0.001$) to $-2.37$ ($p = 0.09$), matching the weakening rolling correlation in @fig-roll. Breakevens became strongly positive (10.7, $p < 0.001$), and the dollar effect remained ($-1.60$). The post-2022 intercept is much larger (1.80 vs. 0.46 pp per month): gold rose by more than these macro variables can explain. This fits explanations outside our data, such as central-bank gold buying and geopolitical demand. We do not observe those drivers directly, so this remains a hypothesis. With 55 post-break months the result is exploratory.
+
+# Ethics, privacy and limitations
+
+**Privacy and GDPR.** All series are aggregate public market and economic statistics with no personal data, so the GDPR (European Parliament and Council of the European Union, 2016) does not apply to the data themselves. The ethical risks lie in how the analysis is used, not in privacy.
+
+**Look-ahead bias.** A common failure in financial forecasting is to use information that was not available at the time. We built every forecasting feature from a publication calendar, lagged CPI by two months, refitted all scaling and PCA inside training windows, and used no random splits. Without these steps, the ARIMAX result could look better than it is. One residual limitation is that we use today's *revised* CPI rather than real-time vintages (e.g., ALFRED), which slightly favours the models.
+
+**Overfitting and selective reporting.** With about 250 observations, searching many models, lags or break dates would very likely produce a significant result by chance. We fixed the predictors, hyperparameters and the single 2022 break in advance, and we report the null forecasting result rather than tuning until something works.
+
+**Misuse as investment advice.** Statements such as "rising real yields are associated with lower gold returns" are easily misread as trading rules. Our forecasts do not beat simple baselines in a way that survives testing, the AR(1) gain applies to averaged prices that cannot be traded, and the 2022 break shows that historical relationships can fail. None of these results should guide investment decisions.
+
+**Causality and omitted variables.** All results are associations. Gold also responds to central-bank purchases, geopolitical risk, ETF flows and market stress, none of which are in the model. Some of these data (e.g., World Gold Council demand statistics) were excluded because of licensing terms.
+
+**Data licensing.** World Bank data are published under CC BY 4.0. FRED series are used under FRED's terms, with attribution to the originating agencies (BLS, Federal Reserve Board, EIA, Federal Reserve Bank of St. Louis).
+
+**Use of AI tools.** We're open about where AI was used. The research question, project plan and choice of data were our own. We used Claude (Anthropic) as a coding assistant to:
+
+- Review our plan against the course criteria;
+- Write some technical parts of the code;
+- Help identify data-quality issues;
+- Draft the report, which we checked and edited to match the notebook outputs.
+
+We reviewed all code and text, ran the notebook, checked the reported numbers against its outputs, and each of us can explain the analysis in our own part.
+
+# Conclusion and future work
+
+- **Association:** within the same month, gold returns move against real yields and the U.S. dollar. The macro set explains about 30% of monthly variation, and silver co-movement explains much of the rest.
+- **Forecasting:** lagged macro information does not significantly improve forecasts over the historical mean. Gold's own lag helps, but probably because of price averaging rather than real predictability. Direction classification shows modest skill (AUC 0.63).
+- **Regimes:** the macro relationships changed after 2022, and the real-yield link weakened by about three-quarters. Gold's recent rally is largely unexplained by these variables.
+
+**Future work:** (1) use real-time CPI vintages from ALFRED; (2) add central-bank gold purchases and a geopolitical-risk index to test explanations for the post-2022 shift; (3) use end-of-month or daily gold prices, where licensing allows, to remove the averaging effect; (4) model time-varying coefficients (e.g., rolling or state-space regressions) instead of a single break.
+
+# References {.unnumbered}
+
+```{=latex}
+\begingroup\small
+\setlength{\parindent}{-1.5em}\setlength{\leftskip}{1.5em}\setlength{\parskip}{0.35em}
+```
+
+Baur, D. G., & Lucey, B. M. (2010). Is gold a hedge or a safe haven? An analysis of stocks, bonds and gold. *Financial Review, 45*(2), 217–229.
+
+Board of Governors of the Federal Reserve System. (2026). *Federal funds effective rate* [FEDFUNDS]; *Market yield on U.S. Treasury securities at 10-year constant maturity, inflation-indexed* [DFII10]; *Nominal broad U.S. dollar index* [DTWEXBGS] [Data sets]. Retrieved November 28, 2026, from FRED, Federal Reserve Bank of St. Louis: https://fred.stlouisfed.org/
+
+Diebold, F. X., & Mariano, R. S. (1995). Comparing predictive accuracy. *Journal of Business & Economic Statistics, 13*(3), 253–263.
+
+Erb, C. B., & Harvey, C. R. (2013). The golden dilemma. *Financial Analysts Journal, 69*(4), 10–42.
+
+European Parliament and Council of the European Union. (2016). *Regulation (EU) 2016/679 (General Data Protection Regulation)*. Official Journal of the European Union, L 119.
+
+Federal Reserve Bank of St. Louis. (2026). *10-year breakeven inflation rate* [T10YIE] [Data set]. Retrieved November 28, 2026, from https://fred.stlouisfed.org/series/T10YIE
+
+Harvey, D., Leybourne, S., & Newbold, P. (1997). Testing the equality of prediction mean squared errors. *International Journal of Forecasting, 13*(2), 281–291.
+
+Hunter, J. D. (2007). Matplotlib: A 2D graphics environment. *Computing in Science & Engineering, 9*(3), 90–95.
+
+Hyndman, R. J., & Athanasopoulos, G. (2021). *Forecasting: Principles and practice* (3rd ed.). OTexts. https://otexts.com/fpp3/
+
+Künsch, H. R. (1989). The jackknife and the bootstrap for general stationary observations. *The Annals of Statistics, 17*(3), 1217–1241.
+
+McKinney, W. (2010). Data structures for statistical computing in Python. In *Proceedings of the 9th Python in Science Conference* (pp. 56–61).
+
+Newey, W. K., & West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. *Econometrica, 55*(3), 703–708.
+
+Pedregosa, F., Varoquaux, G., Gramfort, A., Michel, V., Thirion, B., Grisel, O., … Duchesnay, É. (2011). Scikit-learn: Machine learning in Python. *Journal of Machine Learning Research, 12*, 2825–2830.
+
+Posit Software. (2026). *Quarto* (Version 1.11.9) [Computer software]. https://quarto.org/
+
+Seabold, S., & Perktold, J. (2010). Statsmodels: Econometric and statistical modeling with Python. In *Proceedings of the 9th Python in Science Conference* (pp. 92–96).
+
+U.S. Bureau of Labor Statistics. (2026). *Consumer price index for all urban consumers: All items in U.S. city average* [CPIAUCSL] [Data set]. Retrieved November 28, 2026, from FRED, Federal Reserve Bank of St. Louis: https://fred.stlouisfed.org/series/CPIAUCSL
+
+U.S. Energy Information Administration. (2026). *Crude oil prices: West Texas Intermediate (WTI), Cushing, Oklahoma* [DCOILWTICO] [Data set]. Retrieved November 28, 2026, from FRED, Federal Reserve Bank of St. Louis: https://fred.stlouisfed.org/series/DCOILWTICO
+
+Waskom, M. L. (2021). seaborn: Statistical data visualization. *Journal of Open Source Software, 6*(60), 3021.
+
+Working, H. (1960). Note on the correlation of first differences of averages in a random chain. *Econometrica, 28*(4), 916–918.
+
+World Bank. (2026). *Commodity price data (The Pink Sheet): Monthly prices* [Data set; updated November 3, 2026]. Retrieved November 28, 2026, from https://www.worldbank.org/en/research/commodity-markets
+
+```{=latex}
+\endgroup
+```

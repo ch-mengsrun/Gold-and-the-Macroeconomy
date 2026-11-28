@@ -1,0 +1,8 @@
+,M1 coef,M1 p,winsorized coef,winsorized p
+const,0.873,0.0,0.893,0.0
+infl_chg,0.82,0.08,0.63,0.234
+d_breakeven,2.802,0.239,3.946,0.086
+d_real_yield,-7.134,0.0,-8.009,0.0
+usd_ret,-0.858,0.001,-0.931,0.0
+oil_ret,-0.044,0.02,-0.054,0.029
+d_fedfunds,-1.735,0.207,-0.962,0.425

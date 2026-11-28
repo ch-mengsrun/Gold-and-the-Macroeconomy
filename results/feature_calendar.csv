@@ -1,0 +1,9 @@
+variable,source,frequency,raw units,transformation,availability,forecast lag
+gold_ret,World Bank Pink Sheet: Gold,Monthly avg,$/troy oz,100*Δlog,Known at month end,Outcome; lag 1 as feature
+silver_ret,World Bank Pink Sheet: Silver,Monthly avg,$/troy oz,100*Δlog,Known at month end,Lag 1
+infl_chg,FRED CPIAUCSL,Monthly,Index 1982-84=100,"Δ(YoY inflation), pp",Released ~2 weeks after month end,Lag 2
+d_breakeven,FRED T10YIE,Daily → monthly mean,%,"Δ, pp","Daily, next day",Lag 1
+d_real_yield,FRED DFII10,Daily → monthly mean,%,"Δ, pp","Daily, next day",Lag 1
+usd_ret,FRED DTWEXBGS,Daily → monthly mean,Index Jan 2006=100,100*Δlog,"Daily, ~1 week",Lag 1
+oil_ret,FRED DCOILWTICO,Daily → monthly mean,$/barrel,100*Δlog (of monthly mean),"Daily, next day",Lag 1
+d_fedfunds,FRED FEDFUNDS,Monthly,%,"Δ, pp",Known at month end (policy rate),Lag 1

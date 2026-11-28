@@ -1,0 +1,12 @@
+series,ADF stat,ADF p,ADF: stationary?,KPSS stat,KPSS p,KPSS: stationary?,conclusion
+log gold price,-0.619,0.867,False,1.714,0.01,False,non-stationary
+10y real yield (level),-1.504,0.531,False,0.416,0.07,True,non-stationary
+log USD index,-0.906,0.786,False,2.022,0.01,False,non-stationary
+Gold return (%),-13.04,0.0,True,0.202,0.1,True,stationary
+Δ CPI inflation (pp),-4.096,0.001,True,0.047,0.1,True,stationary
+Δ 10y breakeven (pp),-10.927,0.0,True,0.031,0.1,True,stationary
+Δ 10y real yield (pp),-10.743,0.0,True,0.336,0.1,True,stationary
+USD index return (%),-9.717,0.0,True,0.095,0.1,True,stationary
+WTI oil return (%),-9.728,0.0,True,0.038,0.1,True,stationary
+Δ Fed funds (pp),-3.804,0.003,True,0.269,0.1,True,stationary
+Silver return (%),-6.046,0.0,True,0.115,0.1,True,stationary
