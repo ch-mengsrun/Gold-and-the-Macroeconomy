@@ -3,7 +3,7 @@
 What moves the price of gold from month to month? We merge 20 years of gold prices with inflation, interest rates, the U.S. dollar, oil and silver to find out which of them move with gold, whether they help forecast next month's return, and whether those relationships changed after 2022, when gold kept rising even as interest rates climbed.
 
 **INS-605 Data Analysis II, Final Project** · Lecturer: Sothea HAS, PhD
-CHENG Mengsrun · KONG Cheatseylakhemro
+Mengsrun CHENG · Cheatseylakhemro KONG
 
 > This is a historical, non-causal analysis. Nothing here is investment advice.
 
@@ -135,8 +135,8 @@ Final Project/
 
 | Member | Part |
 |---|---|
-| **KONG Cheatseylakhemro** | Data sourcing and wrangling (parsing, monthly alignment, data-quality checks), association GLM, block bootstrap, PCA |
-| **CHENG Mengsrun** | Exploratory data analysis and visualisation, ARIMAX forecasting and Diebold–Mariano evaluation, classification models, regime check |
+| **Cheatseylakhemro KONG** | Data sourcing and wrangling (parsing, monthly alignment, data-quality checks), association GLM, block bootstrap, PCA |
+| **Mengsrun CHENG** | Exploratory data analysis and visualisation, ARIMAX forecasting and Diebold–Mariano evaluation, classification models, regime check |
 | **Both** | Research design, interpretation of results, ethics, conclusion and presentation |
 
 ---

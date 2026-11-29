@@ -57,6 +57,16 @@
     0.5217745885579936,
     0.7113499776835126
   ],
+  "logit_mean_coefs": {
+    "silver_ret_l1": 0.342,
+    "oil_ret_l1": -0.242,
+    "usd_ret_l1": -0.212,
+    "d_breakeven_l1": -0.203,
+    "d_real_yield_l1": -0.18,
+    "d_fedfunds_l1": -0.02,
+    "gold_ret_l1": -0.018,
+    "infl_chg_l2": 0.002
+  },
   "pca_evr": [
     0.3944,
     0.1951,
