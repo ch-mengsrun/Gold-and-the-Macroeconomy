@@ -1,6 +1,6 @@
 # Gold and the Macroeconomy
 
-What moves the price of gold from month to month? We merge 20 years of gold prices with inflation, interest rates, the U.S. dollar, oil and silver to find out which of them move with gold, whether they help forecast next month's return, and whether those relationships changed after 2022, when gold kept rising even as interest rates climbed.
+What moves the price of gold from month to month? We merge 20 years of gold prices with inflation, interest rates, the U.S. dollar, oil and silver to find out which of them move with gold, whether they help forecast next month's return, and whether those relationships changed after 2022 when gold kept rising even as interest rates climbed.
 
 **INS-605 Data Analysis II, Final Project** · Lecturer: Sothea HAS, PhD
 CHENG Mengsrun · KONG Cheatseylakhemro
@@ -33,7 +33,7 @@ quarto render report/report.qmd --to pdf
 
 The report reads the charts straight from `figures/`, so re-run the notebook first if you change the analysis.
 
----
+--
 
 ## What it does
 
